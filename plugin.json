@@ -3,7 +3,12 @@
   "displayName": "Adaptive Task Router",
   "description": "Automatically classifies incoming R&D tasks by scope, parallelizability, and blast radius—recommending and orchestrating the optimal execution topology across Regular Terminal (Single Agent), /swarm, Hybrid (Fast Build + Adversarial Challenger), and /teamwork.",
   "version": "1.0.0",
-  "author": "R&D Agentic Engineering",
+  "author": {
+    "name": "Moshe Mazuz",
+    "url": "https://github.com/moshem-a"
+  },
+  "repository": "https://github.com/moshem-a/adaptive-task-router",
+  "homepage": "https://github.com/moshem-a/adaptive-task-router",
   "suggestedPrompts": [
     "Write a streaming CLI script to compute p95/p99 latency from NDJSON logs",
     "Build a 4-module API gateway with auth, rate-limit, telemetry, and a live dashboard",

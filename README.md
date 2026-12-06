@@ -13,13 +13,17 @@ Grounded in our **3×3 R&D Engineering Benchmark**, this plugin inspects every n
 
 ## Installation
 
-### Global (All CLI & App Sessions)
+### Global (All Antigravity CLI & App Sessions)
 ```bash
-ln -s /Users/moshem/adaptive-task-router ~/.gemini/config/plugins/adaptive-task-router
+git clone https://github.com/moshem-a/adaptive-task-router.git ~/.gemini/config/plugins/adaptive-task-router
+agy plugin list   # confirms: adaptive-task-router (enabled, 1.0.0)
 ```
 
 ### Project-Local (Share via Git with Your R&D Team)
-Copy or submodule into `.agents/plugins/adaptive-task-router/` at your repository root.
+```bash
+git clone https://github.com/moshem-a/adaptive-task-router.git .agents/plugins/adaptive-task-router
+```
+Commit `.agents/plugins/adaptive-task-router/` into your repository so every engineer gets it automatically on `git pull`.
 
 ## Configuration
 
