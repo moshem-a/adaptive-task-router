@@ -1,0 +1,20 @@
+{
+  "adaptive-router-session-start": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python3 ./hooks/session_start.py",
+        "timeout": 3
+      }
+    ]
+  },
+  "adaptive-router-pre-invocation": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python3 ./hooks/pre_invocation_router.py",
+        "timeout": 3
+      }
+    ]
+  }
+}

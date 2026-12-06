@@ -1,0 +1,15 @@
+{
+  "policy": "recommend",
+  "telemetry": true,
+  "strictSecurityDirs": [
+    "auth",
+    "authz",
+    "policy",
+    "security",
+    "billing",
+    "payments",
+    "crypto",
+    "migrations"
+  ],
+  "minPromptChars": 18
+}
