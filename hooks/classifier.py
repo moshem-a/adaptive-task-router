@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Deterministic 4-axis task classifier for Adaptive Task Router.
 
-Runs in <50ms using Python stdlib only (no external LLM calls) so it is safe
-inside synchronous Antigravity PreInvocation hooks.
+Runs in <5ms using Python stdlib only (no external LLM calls) with bounded
+input length and fixed canonical signal IDs so zero untrusted user text can
+ever be reflected into high-trust systemMessage injections.
 """
 
 from __future__ import annotations
@@ -11,6 +12,10 @@ import os
 import re
 from dataclasses import asdict, dataclass
 from typing import Any
+
+MAX_CLASSIFY_CHARS = 4000
+VALID_POLICIES = frozenset({"recommend", "always-ask", "auto", "disabled"})
+SAFE_DIR_RE = re.compile(r"^[a-zA-Z0-9_-]{1,40}$")
 
 EXPLICIT_SLASH_RE = re.compile(
     r"^\s*/(swarm|teamwork|plan|goal|compact|artifact|learn|boost|grill-me|schedule|browser)\b",
@@ -39,112 +44,113 @@ READONLY_START_RE = re.compile(
     re.IGNORECASE,
 )
 
-HIGH_BLAST_PATTERNS = (
-    r"\brbac\b",
-    r"\babac\b",
-    r"\bpolicy[\s-]+engine\b",
-    r"\bauthoriz(ation|e)\b",
-    r"\bauthz\b",
-    r"\bzero[\s-]+trust\b",
-    r"\bbilling\b",
-    r"\bledger\b",
-    r"\bpayment(s)?\b",
-    r"\bcrypto(graphy|graphic)?\b",
-    r"\bencryption\b",
-    r"\bcompiler\b",
-    r"\bparser\b",
-    r"\bdsl\b",
-    r"\bstate[\s-]+machine\b",
-    r"\bconsensus\b",
-    r"\boauth\b",
-    r"\bcompliance\b",
-    r"\bhipaa\b",
-    r"\bpci[\s-]?dss\b",
-    r"\bsoc[\s-]?2\b",
-    r"\bmini[\s-]?opa\b",
-    r"\bcedar\b",
+# Each entry is (canonical_signal_id, regex) — NEVER reflect raw user substrings!
+HIGH_BLAST_PATTERNS: tuple[tuple[str, str], ...] = (
+    ("rbac", r"\brbac\b"),
+    ("abac", r"\babac\b"),
+    ("policy_engine", r"\bpolicy[\s-]+engine\b"),
+    ("authorization", r"\bauthoriz(ation|e)\b"),
+    ("authz", r"\bauthz\b"),
+    ("zero_trust", r"\bzero[\s-]+trust\b"),
+    ("billing", r"\bbilling\b"),
+    ("ledger", r"\bledger\b"),
+    ("payments", r"\bpayment(s)?\b"),
+    ("cryptography", r"\bcrypto(graphy|graphic)?\b"),
+    ("encryption", r"\bencryption\b"),
+    ("compiler", r"\bcompiler\b"),
+    ("parser", r"\bparser\b"),
+    ("dsl", r"\bdsl\b"),
+    ("state_machine", r"\bstate[\s-]+machine\b"),
+    ("consensus", r"\bconsensus\b"),
+    ("oauth", r"\boauth\b"),
+    ("compliance", r"\bcompliance\b"),
+    ("hipaa", r"\bhipaa\b"),
+    ("pci_dss", r"\bpci[\s-]?dss\b"),
+    ("soc2", r"\bsoc[\s-]?2\b"),
+    ("mini_opa", r"\bmini[\s-]?opa\b"),
+    ("cedar", r"\bcedar\b"),
 )
 
-MED_BLAST_PATTERNS = (
-    r"\bauth(entication)?\b",
-    r"\bjwt\b",
-    r"\bhmac\b",
-    r"\bwebhook\b",
-    r"\bapi[\s-]+gateway\b",
-    r"\brate[\s-]?limit(er|ing)?\b",
-    r"\bmiddleware\b",
-    r"\bsecurity\b",
-    r"\bhardening\b",
-    r"\bsanitiz(e|ation)\b",
-    r"\bxss\b",
-    r"\bcsp\b",
-    r"\bsql\b",
-    r"\bmigration(s)?\b",
-    r"\bsecret(s)?\b",
-    r"\biam\b",
-    r"\bsandbox\b",
-    r"\bproduction\b",
-    r"\bsession(s)?\b",
-    r"\breplay[\s-]+protection\b",
-    r"\bprototype[\s-]+pollution\b",
+MED_BLAST_PATTERNS: tuple[tuple[str, str], ...] = (
+    ("auth", r"\bauth(entication)?\b"),
+    ("jwt", r"\bjwt\b"),
+    ("hmac", r"\bhmac\b"),
+    ("webhook", r"\bwebhook\b"),
+    ("api_gateway", r"\bapi[\s-]+gateway\b"),
+    ("rate_limit", r"\brate[\s-]?limit(er|ing)?\b"),
+    ("middleware", r"\bmiddleware\b"),
+    ("security", r"\bsecurity\b"),
+    ("hardening", r"\bhardening\b"),
+    ("sanitization", r"\bsanitiz(e|ation)\b"),
+    ("xss", r"\bxss\b"),
+    ("csp", r"\bcsp\b"),
+    ("sql", r"\bsql\b"),
+    ("migrations", r"\bmigration(s)?\b"),
+    ("secrets", r"\bsecret(s)?\b"),
+    ("iam", r"\biam\b"),
+    ("sandbox", r"\bsandbox\b"),
+    ("production", r"\bproduction\b"),
+    ("sessions", r"\bsession(s)?\b"),
+    ("replay_protection", r"\breplay[\s-]+protection\b"),
+    ("prototype_pollution", r"\bprototype[\s-]+pollution\b"),
 )
 
-PARALLEL_PATTERNS = (
-    r"\b[2-9](?:\s+[\w-]+){0,4}\s+(modules?|services?|games?|endpoints?|middleware|workers?|components?|microservices?|packages?|files?)\b",
-    r"\bparallel\b",
-    r"\bmulti[\s-]?(service|module|component|endpoint|file|game)\b",
-    r"\bfrontend\s+(and|\+|&)\s+backend\b",
-    r"\bui\s+(and|\+|&)\s+(api|backend|server)\b",
-    r"\bmiddleware\s+suite\b",
-    r"\bvertical\s+slice\b",
-    r"\bacross\s+(all|multiple)\s+(services?|modules?|endpoints?|repos?|packages?)\b",
-    r"\bseparate\s+(files?|modules?|services?)\b",
-    r"\bdashboard\b",
+PARALLEL_PATTERNS: tuple[tuple[str, str], ...] = (
+    ("multi_module_count", r"\b[2-9](?:\s+[\w-]+){0,4}\s+(modules?|services?|games?|endpoints?|middleware|workers?|components?|microservices?|packages?|files?)\b"),
+    ("parallel", r"\bparallel\b"),
+    ("multi_component", r"\bmulti[\s-]?(service|module|component|endpoint|file|game)\b"),
+    ("frontend_backend", r"\bfrontend\s+(and|\+|&)\s+backend\b"),
+    ("ui_api", r"\bui\s+(and|\+|&)\s+(api|backend|server)\b"),
+    ("middleware_suite", r"\bmiddleware\s+suite\b"),
+    ("vertical_slice", r"\bvertical\s+slice\b"),
+    ("cross_service", r"\bacross\s+(all|multiple)\s+(services?|modules?|endpoints?|repos?|packages?)\b"),
+    ("separate_modules", r"\bseparate\s+(files?|modules?|services?)\b"),
+    ("dashboard", r"\bdashboard\b"),
 )
 
-SCOPE_LARGE_PATTERNS = (
-    r"\bengine\b",
-    r"\bplatform\b",
-    r"\bsuite\b",
-    r"\bgateway\b",
-    r"\bsystem\b",
-    r"\barchitecture\b",
-    r"\bframework\b",
-    r"\bsdk\b",
-    r"\bpipeline\b",
-    r"\bcli\s+(and|\+|&)\s+(html|report|dashboard|api|ui)\b",
-    r"\bfull[\s-]?stack\b",
-    r"\bend[\s-]?to[\s-]?end\b",
+SCOPE_LARGE_PATTERNS: tuple[tuple[str, str], ...] = (
+    ("engine", r"\bengine\b"),
+    ("platform", r"\bplatform\b"),
+    ("suite", r"\bsuite\b"),
+    ("gateway", r"\bgateway\b"),
+    ("system", r"\bsystem\b"),
+    ("architecture", r"\barchitecture\b"),
+    ("framework", r"\bframework\b"),
+    ("sdk", r"\bsdk\b"),
+    ("pipeline", r"\bpipeline\b"),
+    ("cli_plus_ui", r"\bcli\s+(and|\+|&)\s+(html|report|dashboard|api|ui)\b"),
+    ("full_stack", r"\bfull[\s-]?stack\b"),
+    ("end_to_end", r"\bend[\s-]?to[\s-]?end\b"),
 )
 
-SCOPE_SMALL_PATTERNS = (
-    r"\bquick\s+script\b",
-    r"\bone[\s-]?off\b",
-    r"\bsingle[\s-]?file\b",
-    r"\btriage\s+script\b",
-    r"\blog\s+analyzer\b",
-    r"\bhotfix\b",
-    r"\btweak\b",
-    r"\btypo\b",
-    r"\brename\b",
-    r"\bsmall\s+(fix|script|cli|utility|helper)\b",
+SCOPE_SMALL_PATTERNS: tuple[tuple[str, str], ...] = (
+    ("quick_script", r"\bquick\s+script\b"),
+    ("one_off", r"\bone[\s-]?off\b"),
+    ("single_file", r"\bsingle[\s-]?file\b"),
+    ("triage_script", r"\btriage\s+script\b"),
+    ("log_analyzer", r"\blog\s+analyzer\b"),
+    ("hotfix", r"\bhotfix\b"),
+    ("tweak", r"\btweak\b"),
+    ("typo", r"\btypo\b"),
+    ("rename", r"\brename\b"),
+    ("small_utility", r"\bsmall\s+(fix|script|cli|utility|helper)\b"),
 )
 
-RIGOR_PATTERNS = (
-    r"\bspec(ification)?\b",
-    r"\bformal\b",
-    r"\bcomprehensive\s+test(s|ing)?\b",
-    r"\bedge[\s-]+case(s)?\b",
-    r"\badversarial\b",
-    r"\bzero[\s-]+regression\b",
-    r"\bfail[\s-]+closed\b",
-    r"\bdeterministic\b",
-    r"\bproduction[\s-]+(grade|ready)\b",
-    r"\bthreat[\s-]+model\b",
-    r"\baudit\b",
-    r"\bcycle\s+detection\b",
-    r"\bstrict\s+(schema|validation|csp)\b",
-    r"\bzero[\s-]+dependency\b",
+RIGOR_PATTERNS: tuple[tuple[str, str], ...] = (
+    ("spec", r"\bspec(ification)?\b"),
+    ("formal", r"\bformal\b"),
+    ("comprehensive_tests", r"\bcomprehensive\s+test(s|ing)?\b"),
+    ("edge_cases", r"\bedge[\s-]+case(s)?\b"),
+    ("adversarial", r"\badversarial\b"),
+    ("zero_regression", r"\bzero[\s-]+regression\b"),
+    ("fail_closed", r"\bfail[\s-]+closed\b"),
+    ("deterministic", r"\bdeterministic\b"),
+    ("production_grade", r"\bproduction[\s-]+(grade|ready)\b"),
+    ("threat_model", r"\bthreat[\s-]+model\b"),
+    ("audit", r"\baudit\b"),
+    ("cycle_detection", r"\bcycle\s+detection\b"),
+    ("strict_validation", r"\bstrict\s+(schema|validation|csp)\b"),
+    ("zero_dependency", r"\bzero[\s-]+dependency\b"),
 )
 
 
@@ -163,26 +169,30 @@ class RoutingDecision:
         return asdict(self)
 
 
-def _count_matches(text: str, patterns: tuple[str, ...]) -> list[str]:
+def _match_canonical_signals(text: str, patterns: tuple[tuple[str, str], ...]) -> list[str]:
+    """Return fixed canonical signal IDs only (zero raw user text echoed)."""
     found: list[str] = []
-    for pat in patterns:
-        m = re.search(pat, text, re.IGNORECASE)
-        if m:
-            found.append(m.group(0).strip().lower())
+    for signal_id, pat in patterns:
+        if re.search(pat, text, re.IGNORECASE):
+            found.append(signal_id)
     return found
 
 
 def gather_workspace_signals(cwd: str | None, strict_dirs: list[str] | None = None) -> dict[str, Any]:
-    """Inspect top-level workspace structure in <15ms (no recursive crawl)."""
+    """Inspect top-level workspace structure in <15ms (non-recursive, symlink-safe)."""
     signals: dict[str, Any] = {
         "securityDirsFound": [],
         "multiPackageLayout": False,
         "hasTests": False,
     }
-    if not cwd or not os.path.isdir(cwd):
+    if not cwd or not isinstance(cwd, str) or os.path.islink(cwd) or not os.path.isdir(cwd):
         return signals
 
-    strict_set = {d.lower() for d in (strict_dirs or [])}
+    strict_set = {
+        d.lower()
+        for d in (strict_dirs or [])
+        if isinstance(d, str) and SAFE_DIR_RE.match(d)
+    }
     try:
         entries = set(os.listdir(cwd))
     except OSError:
@@ -196,7 +206,7 @@ def gather_workspace_signals(cwd: str | None, strict_dirs: list[str] | None = No
     signals["hasTests"] = bool(lower_entries & {"test", "tests", "__tests__", "spec"})
 
     src_dir = os.path.join(cwd, "src")
-    if os.path.isdir(src_dir):
+    if os.path.isdir(src_dir) and not os.path.islink(src_dir):
         try:
             src_lower = {e.lower() for e in os.listdir(src_dir)}
             sec_in_src = sorted((src_lower & strict_set) - set(signals["securityDirsFound"]))
@@ -215,15 +225,21 @@ def classify_task(
     """Classify an incoming engineering task into one of 4 execution topologies."""
     cfg = config or {}
     ws = workspace_signals or {}
-    policy = str(cfg.get("policy", "recommend")).lower()
-    min_chars = int(cfg.get("minPromptChars", 18))
+
+    raw_policy = str(cfg.get("policy", "recommend")).lower()
+    policy = raw_policy if raw_policy in VALID_POLICIES else "recommend"
+    raw_min = cfg.get("minPromptChars", 18)
+    min_chars = max(1, min(500, raw_min)) if isinstance(raw_min, int) and not isinstance(raw_min, bool) else 18
 
     if policy == "disabled":
         return RoutingDecision(True, "skip", "Router disabled by config", "-", "-", {}, [], False)
 
-    text = (prompt or "").strip()
-    if not text or len(text) < min_chars:
+    full_text = (prompt or "").strip()
+    if not full_text or len(full_text) < min_chars:
         return RoutingDecision(True, "skip", "Short/conversational turn", "-", "-", {}, [], False)
+
+    # Bound regex scan window to MAX_CLASSIFY_CHARS to prevent CPU DoS on huge pasted logs
+    text = full_text[:MAX_CLASSIFY_CHARS]
 
     if EXPLICIT_SLASH_RE.search(text):
         return RoutingDecision(True, "skip", "Explicit user slash command", "-", "-", {}, [], False)
@@ -238,14 +254,14 @@ def classify_task(
     if not has_action and len(text) < 60:
         return RoutingDecision(True, "skip", "No engineering action verb detected", "-", "-", {}, [], False)
 
-    high_blast_hits = _count_matches(text, HIGH_BLAST_PATTERNS)
-    med_blast_hits = _count_matches(text, MED_BLAST_PATTERNS)
-    parallel_hits = _count_matches(text, PARALLEL_PATTERNS)
-    scope_large_hits = _count_matches(text, SCOPE_LARGE_PATTERNS)
-    scope_small_hits = _count_matches(text, SCOPE_SMALL_PATTERNS)
-    rigor_hits = _count_matches(text, RIGOR_PATTERNS)
+    high_blast_hits = _match_canonical_signals(text, HIGH_BLAST_PATTERNS)
+    med_blast_hits = _match_canonical_signals(text, MED_BLAST_PATTERNS)
+    parallel_hits = _match_canonical_signals(text, PARALLEL_PATTERNS)
+    scope_large_hits = _match_canonical_signals(text, SCOPE_LARGE_PATTERNS)
+    scope_small_hits = _match_canonical_signals(text, SCOPE_SMALL_PATTERNS)
+    rigor_hits = _match_canonical_signals(text, RIGOR_PATTERNS)
 
-    # Detect comma/plus-separated component lists (e.g., "auth, rate-limit, telemetry, and dashboard")
+    # Detect comma/plus-separated component lists (bounded slice)
     list_separators = len(re.findall(r",|\band\b|\+", text, re.IGNORECASE))
     prompt_len = len(text)
 
@@ -259,7 +275,7 @@ def classify_task(
         blast_radius = 1
 
     # Workspace security directory boost ONLY if modifying code in a security-sensitive repo
-    if ws.get("securityDirsFound") and blast_radius >= 1 and blast_radius < 3:
+    if ws.get("securityDirsFound") and 1 <= blast_radius < 3:
         blast_radius = min(3, blast_radius + 1)
 
     # 2. Scope (0-3)

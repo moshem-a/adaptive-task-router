@@ -2,7 +2,7 @@
 
 > **Automatically route every R&D task to the right AI execution topology—Regular Terminal (Single Agent), `/swarm`, Hybrid (Fast Build + Adversarial Challenger), or `/teamwork`—in `<2.1ms` with zero extra LLM calls.**
 
-Works natively in both **Antigravity CLI (`agy`)** and **Antigravity IDE / App**. Pure Python 3 stdlib · Zero external dependencies · **15/15 automated tests passing**.
+Works natively in both **Antigravity CLI (`agy`)** and **Antigravity IDE / App**. Pure Python 3 stdlib · Zero external dependencies · **Hardened v1.1.0 with dedicated security regression suite**.
 
 ---
 
@@ -112,13 +112,24 @@ Override defaults globally (`$PLUGIN_DATA/config.json`) or per repository (`.age
 
 - **`"recommend"`** *(default)* — silently executes obvious Single-Agent tasks; asks confirmation before `swarm`, `hybrid`, or `teamwork`.
 - **`"always-ask"`** — shows the routing prompt on *every* coding task (ideal for live R&D demos).
-- **`"auto"`** — auto-executes `single`, `swarm`, and `hybrid`; confirms only before `teamwork`.
-- **`"disabled"`** — turns off classification without uninstalling.
+- **`"auto"`** — auto-executes `single`, `swarm`, and `hybrid`; confirms only before `teamwork` *(user-level `$PLUGIN_DATA/config.json` only)*.
+- **`"disabled"`** — turns off classification without uninstalling *(user-level `$PLUGIN_DATA/config.json` only)*.
+
+---
+
+## Security Architecture (v1.1.0 Hardened)
+
+Designed under zero-trust assumptions for developers cloning untrusted repositories:
+- **Indirect Prompt-Injection Defense (OWASP LLM01 / CWE-77):** Strict allowlist validation on `policy` (`recommend`, `always-ask`, `auto`, `disabled`), and fixed canonical signal enum IDs in `systemMessage`—zero untrusted user prompt words or repo strings are ever reflected into system prompts.
+- **Config Trust-Boundary Precedence (OWASP LLM08):** Cloned repo `.agents/router.json` files can only *tighten* security (`always-ask` + sanitized `strictSecurityDirs`) and can **never** escalate to `policy: "auto"` or `"disabled"`, nor override the user's `$PLUGIN_DATA/config.json`.
+- **Isolated Python Execution (CWE-427):** Hooks run under `python3 -I` (isolated mode), blocking `PYTHONPATH` and untrusted `cwd` module shadowing.
+- **Path Traversal & Symlink Protection (CWE-22 / CWE-59 / CWE-377):** All `conversationId` values are SHA-256 hashed before touching disk or telemetry (`convHash`); state and telemetry files live in user-private `0700` directories with `0600` permissions opened via `O_NOFOLLOW`.
+- **Bounded Resources (CWE-400):** `stdin` reads are capped at `256 KB`, regex classification scans at most `4,000` characters, `routing-history.jsonl` auto-rotates at `1 MB`, and stale state files auto-prune after 7 days.
 
 ---
 
 ## Development & Tests
 
 ```bash
-python3 -m unittest discover -s tests -v
+python3 -I -m unittest discover -s tests -v
 ```
