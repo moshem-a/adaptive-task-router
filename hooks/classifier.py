@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Deterministic 4-axis task classifier for Adaptive Task Router.
 
-Runs in <5ms using Python stdlib only (no external LLM calls) with bounded
-input length and fixed canonical signal IDs so zero untrusted user text can
-ever be reflected into high-trust systemMessage injections.
+Runs in <3ms (linear O(N) regexes, bounded 4,000-char scan window) using Python
+stdlib only, with monotonic risk routing, zero raw user-string reflection,
+leading/trailing slash-command bypass, strict doc-only detection, and
+symlink-safe true-directory workspace inspection.
 """
 
 from __future__ import annotations
@@ -15,12 +16,15 @@ from typing import Any
 
 MAX_CLASSIFY_CHARS = 4000
 VALID_POLICIES = frozenset({"recommend", "always-ask", "auto", "disabled"})
-SAFE_DIR_RE = re.compile(r"^[a-zA-Z0-9_-]{1,40}$")
+SAFE_DIR_RE = re.compile(r"\A[a-zA-Z0-9_-]{1,40}\Z")
 
-EXPLICIT_SLASH_RE = re.compile(
-    r"^\s*/(swarm|teamwork|plan|goal|compact|artifact|learn|boost|grill-me|schedule|browser)\b",
-    re.IGNORECASE,
-)
+_SLASH_NAMES = r"(?:swarm|teamwork|plan|goal|compact|artifact|learn|boost|grill-me|schedule|browser)"
+_EDGE_STRIP_CHARS = " \t\r\n\v\f\ufeff\u200b\u200c\u200d\u2060\u00a0"
+_TRAILING_PUNCT_STRIP = ".,;:!?" + _EDGE_STRIP_CHARS
+# Match explicit slash commands ONLY at start or end of prompt (never mid-sentence HTTP paths like /plan or /schedule)
+LEADING_SLASH_RE = re.compile(rf"\A/{_SLASH_NAMES}(?=\Z|\s|[,.;:!?])", re.IGNORECASE)
+TRAILING_SLASH_FULL_RE = re.compile(rf"(?:\A|\s)/{_SLASH_NAMES}\Z", re.IGNORECASE)
+TRAILING_SLASH_WS_RE = re.compile(rf"\s/{_SLASH_NAMES}\Z", re.IGNORECASE)
 
 INTERNAL_PREFIXES = (
     "[Message]",
@@ -34,13 +38,41 @@ INTERNAL_PREFIXES = (
 
 ACTION_VERBS_RE = re.compile(
     r"\b(build|create|implement|add|write|refactor|migrate|design|fix|harden|upgrade|"
-    r"rewrite|convert|scaffold|integrate|deploy|generate|develop|optimize|split|replace|audit)\b",
+    r"rewrite|convert|scaffold|integrate|deploy|generate|develop|optimize|split|replace|audit|update)\b",
     re.IGNORECASE,
 )
 
-READONLY_START_RE = re.compile(
-    r"^\s*(what|why|how|when|where|who|which|explain|describe|summarize|list|show|"
-    r"can you explain|tell me|is it|is that|are there|status|check if)\b",
+# Pure explanatory / informational questions always skip even if they contain words like "implement"
+READONLY_EXPLAIN_RE = re.compile(
+    r"\A\s*(?:what(?:\s+is|\s+are|'s)|why(?:\s+does|\s+did|\s+is|\s+are)?|"
+    r"how\s+(?:does|do|did|to|is|are|can\s+i)|"
+    r"(?:(?:can|could|would)\s+you\s+(?:please\s+)?)?(?:explain|describe|summarize|tell\s+me)|"
+    r"list|show\s+me|is\s+it|is\s+that|are\s+there|status\b|check\s+if)\b",
+    re.IGNORECASE,
+)
+
+# Verb-anchored doc-edit detector (strict O(N) — only matches prompts whose primary action is editing docs/slides/articles)
+DOC_FIRST_EDIT_RE = re.compile(
+    r"\A\s*(?:(?:can|could|would)\s+you\s+(?:please\s+)?)?(?:please\s+)?"
+    r"(?:update|edit|revise|expand|polish|rewrite|draft|write|create|publish|"
+    r"add\s+(?:a\s+(?:new\s+)?section\s+to|sections?\s+to|content\s+to|examples?\s+to|this\s+to|to))\s+"
+    r"(?:the\s+|my\s+|our\s+|a\s+|an\s+)?(?:[\w.-]+\s+){0,3}"
+    r"(?:readme(?:\.md)?|articles?(?!\s+(?:platform|cms|service|api|engine|app|backend|frontend|database|module|system)\b)|"
+    r"articals?|blog\s+posts?|medium\s+(?:posts?|articles?|blog)|"
+    r"slides?|presentation(?!\s+layer\b)|changelogs?|documentation|docs/index\.html)\b",
+    re.IGNORECASE,
+)
+
+# Secondary engineering command clause detector (strict O(N) — distinguishes "Update README and fix/add/build X"
+# and "Check if X is vulnerable and harden it" from pure prose like "document how we implement X")
+SECONDARY_CODE_CLAUSE_RE = re.compile(
+    r"(?:\r?\n[ \t]*|[.,;:]\s+|\b(?:and|then)\s+(?:also\s+)?|\balso\s+)"
+    r"(?:(?:build|implement|refactor|migrate|design|harden|upgrade|scaffold|integrate|deploy|audit|"
+    r"convert|generate|develop|optimize|split|replace)\b|"
+    r"fix\b(?!\s+(?:(?:the|some|all|a|these)\s+)?typos?\b)|"
+    r"(?:add|write|create|rewrite|update)\b(?!\s+(?:(?:a|an|the|some|new|more|this|our|my)\s+){0,2}"
+    r"(?:sections?|paragraphs?|examples?|screenshots?|links?|tables?|diagrams?|charts?|notes?|"
+    r"readmes?|articles?|slides?|changelogs?|docs?|documentation|summary|intro|badges?|headings?)\b))",
     re.IGNORECASE,
 )
 
@@ -95,8 +127,9 @@ MED_BLAST_PATTERNS: tuple[tuple[str, str], ...] = (
     ("prototype_pollution", r"\bprototype[\s-]+pollution\b"),
 )
 
+# Linear O(N) multi-module count matching "4-module", "3 independent HTML5 Canvas games", "10 microservices"
 PARALLEL_PATTERNS: tuple[tuple[str, str], ...] = (
-    ("multi_module_count", r"\b[2-9](?:\s+[\w-]+){0,4}\s+(modules?|services?|games?|endpoints?|middleware|workers?|components?|microservices?|packages?|files?)\b"),
+    ("multi_module_count", r"\b(?:[2-9]|[1-9]\d{1,3})(?:[\s-]+[a-zA-Z0-9_]+){0,4}[\s-]+(?:modules?|services?|games?|endpoints?|middleware|workers?|components?|microservices?|packages?|files?)\b"),
     ("parallel", r"\bparallel\b"),
     ("multi_component", r"\bmulti[\s-]?(service|module|component|endpoint|file|game)\b"),
     ("frontend_backend", r"\bfrontend\s+(and|\+|&)\s+backend\b"),
@@ -169,6 +202,13 @@ class RoutingDecision:
         return asdict(self)
 
 
+def _has_surrogates(s: str) -> bool:
+    for ch in s:
+        if 0xD800 <= ord(ch) <= 0xDFFF:
+            return True
+    return False
+
+
 def _match_canonical_signals(text: str, patterns: tuple[tuple[str, str], ...]) -> list[str]:
     """Return fixed canonical signal IDs only (zero raw user text echoed)."""
     found: list[str] = []
@@ -178,53 +218,82 @@ def _match_canonical_signals(text: str, patterns: tuple[tuple[str, str], ...]) -
     return found
 
 
+def _scan_real_subdirs(directory: str) -> set[str]:
+    """Return lowercase names of real (non-symlink) subdirectories inside directory."""
+    dirs: set[str] = set()
+    try:
+        with os.scandir(directory) as it:
+            for entry in it:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        dirs.add(entry.name.lower())
+                except (OSError, ValueError, UnicodeError):
+                    pass
+    except (OSError, ValueError, UnicodeError):
+        pass
+    return dirs
+
+
 def gather_workspace_signals(cwd: str | None, strict_dirs: list[str] | None = None) -> dict[str, Any]:
-    """Inspect top-level workspace structure in <15ms (non-recursive, symlink-safe)."""
+    """Inspect top-level workspace directories in <15ms (resolves symlinked cwd, skips symlinked subdirs & plain files)."""
     signals: dict[str, Any] = {
         "securityDirsFound": [],
         "multiPackageLayout": False,
         "hasTests": False,
     }
-    if not cwd or not isinstance(cwd, str) or os.path.islink(cwd) or not os.path.isdir(cwd):
+    if not cwd or not isinstance(cwd, str) or "\x00" in cwd or _has_surrogates(cwd):
         return signals
 
+    try:
+        real_cwd = os.path.realpath(cwd)
+    except (OSError, ValueError, UnicodeError):
+        return signals
+    if not os.path.isdir(real_cwd):
+        return signals
+
+    strict_iter = strict_dirs if isinstance(strict_dirs, (list, tuple, set, frozenset)) else ()
     strict_set = {
         d.lower()
-        for d in (strict_dirs or [])
+        for d in strict_iter
         if isinstance(d, str) and SAFE_DIR_RE.match(d)
     }
-    try:
-        entries = set(os.listdir(cwd))
-    except OSError:
-        return signals
 
-    lower_entries = {e.lower() for e in entries}
-    signals["securityDirsFound"] = sorted(lower_entries & strict_set)
+    top_dirs = _scan_real_subdirs(real_cwd)
+    signals["securityDirsFound"] = sorted(top_dirs & strict_set)
     signals["multiPackageLayout"] = bool(
-        lower_entries & {"packages", "services", "apps", "microservices"}
+        top_dirs & {"packages", "services", "apps", "microservices"}
     )
-    signals["hasTests"] = bool(lower_entries & {"test", "tests", "__tests__", "spec"})
+    signals["hasTests"] = bool(top_dirs & {"test", "tests", "__tests__", "spec"})
 
-    src_dir = os.path.join(cwd, "src")
-    if os.path.isdir(src_dir) and not os.path.islink(src_dir):
-        try:
-            src_lower = {e.lower() for e in os.listdir(src_dir)}
-            sec_in_src = sorted((src_lower & strict_set) - set(signals["securityDirsFound"]))
-            signals["securityDirsFound"].extend(sec_in_src)
-        except OSError:
-            pass
+    src_dir = os.path.join(real_cwd, "src")
+    if "src" in top_dirs and os.path.isdir(src_dir) and not os.path.islink(src_dir):
+        src_dirs = _scan_real_subdirs(src_dir)
+        sec_in_src = sorted((src_dirs & strict_set) - set(signals["securityDirsFound"]))
+        signals["securityDirsFound"].extend(sec_in_src)
 
     return signals
 
 
+def _has_explicit_slash_command(full_text: str) -> bool:
+    """Check leading or trailing explicit slash command in O(1) without slice-boundary false positives."""
+    if LEADING_SLASH_RE.search(full_text[:64]):
+        return True
+    trimmed = full_text.rstrip(_TRAILING_PUNCT_STRIP)
+    if not trimmed:
+        return False
+    if len(trimmed) <= 64:
+        return bool(TRAILING_SLASH_FULL_RE.search(trimmed))
+    return bool(TRAILING_SLASH_WS_RE.search(trimmed[-64:]))
+
+
 def classify_task(
-    prompt: str,
+    prompt: Any,
     workspace_signals: dict[str, Any] | None = None,
     config: dict[str, Any] | None = None,
 ) -> RoutingDecision:
     """Classify an incoming engineering task into one of 4 execution topologies."""
-    cfg = config or {}
-    ws = workspace_signals or {}
+    cfg = config if isinstance(config, dict) else {}
+    ws = workspace_signals if isinstance(workspace_signals, dict) else {}
 
     raw_policy = str(cfg.get("policy", "recommend")).lower()
     policy = raw_policy if raw_policy in VALID_POLICIES else "recommend"
@@ -234,25 +303,45 @@ def classify_task(
     if policy == "disabled":
         return RoutingDecision(True, "skip", "Router disabled by config", "-", "-", {}, [], False)
 
-    full_text = (prompt or "").strip()
+    if not isinstance(prompt, str):
+        return RoutingDecision(True, "skip", "Non-string prompt ignored", "-", "-", {}, [], False)
+
+    full_text = prompt.strip(_EDGE_STRIP_CHARS)
     if not full_text or len(full_text) < min_chars:
         return RoutingDecision(True, "skip", "Short/conversational turn", "-", "-", {}, [], False)
 
-    # Bound regex scan window to MAX_CLASSIFY_CHARS to prevent CPU DoS on huge pasted logs
-    text = full_text[:MAX_CLASSIFY_CHARS]
-
-    if EXPLICIT_SLASH_RE.search(text):
+    # Check explicit leading/trailing slash commands on full_text BEFORE slicing to 4,000 chars
+    if _has_explicit_slash_command(full_text):
         return RoutingDecision(True, "skip", "Explicit user slash command", "-", "-", {}, [], False)
+
+    # Bound regex scan window to MAX_CLASSIFY_CHARS to guarantee <3ms latency
+    text = full_text[:MAX_CLASSIFY_CHARS]
 
     if any(text.startswith(prefix) for prefix in INTERNAL_PREFIXES):
         return RoutingDecision(True, "skip", "Internal or subagent message", "-", "-", {}, [], False)
 
-    has_action = bool(ACTION_VERBS_RE.search(text))
-    if READONLY_START_RE.search(text) and not has_action:
+    if READONLY_EXPLAIN_RE.search(text) and not SECONDARY_CODE_CLAUSE_RE.search(text):
         return RoutingDecision(True, "skip", "Read-only question", "-", "-", {}, [], False)
 
-    if not has_action and len(text) < 60:
+    if not ACTION_VERBS_RE.search(text):
         return RoutingDecision(True, "skip", "No engineering action verb detected", "-", "-", {}, [], False)
+
+    # Pure documentation/article/slide edits route to single unless a secondary code-action clause is present
+    if DOC_FIRST_EDIT_RE.search(text) and not SECONDARY_CODE_CLAUSE_RE.search(text):
+        should_confirm = policy == "always-ask"
+        return RoutingDecision(
+            skip=False,
+            mode="single",
+            reason=(
+                "Documentation/article edit detected; Regular Terminal handles content "
+                "updates directly without multi-agent overhead."
+            ),
+            estimated_time="<2 min",
+            relative_cost="$ (1×)",
+            scores={"scope": 1, "parallelizability": 0, "blast_radius": 0, "rigor": 0},
+            matched_signals=["doc_edit"],
+            should_confirm=should_confirm,
+        )
 
     high_blast_hits = _match_canonical_signals(text, HIGH_BLAST_PATTERNS)
     med_blast_hits = _match_canonical_signals(text, MED_BLAST_PATTERNS)
@@ -291,6 +380,8 @@ def classify_task(
             scope = 2
     if ws.get("multiPackageLayout") and scope >= 1 and not scope_small_hits:
         scope = min(3, scope + 1)
+    if len(high_blast_hits) >= 3 and not scope_small_hits:
+        scope = max(scope, 2)
 
     # 3. Parallelizability (0-3)
     parallelizability = 0
@@ -298,7 +389,7 @@ def classify_task(
         parallelizability = 3
     elif len(parallel_hits) == 1:
         parallelizability = 2
-    elif list_separators >= 4 and scope >= 2:
+    elif list_separators >= 4 and scope >= 2 and scope_large_hits and blast_radius <= 1:
         parallelizability = 2
     elif list_separators >= 2 and scope >= 2:
         parallelizability = 1
@@ -316,8 +407,9 @@ def classify_task(
         set(high_blast_hits + med_blast_hits + parallel_hits + scope_large_hits + rigor_hits)
     )[:8]
 
-    # Mode Selection Matrix (grounded in 3x3 R&D benchmark)
-    if (blast_radius >= 3 and (scope >= 2 or rigor >= 2)) or (
+    # Monotonic Mode Selection Matrix (grounded in 3x3 R&D benchmark)
+    # Increasing scope, rigor, or blast_radius NEVER downgrades a security task back to single!
+    if (blast_radius >= 3 and (scope >= 2 or rigor >= 1)) or (
         blast_radius >= 2 and scope >= 3 and rigor >= 2
     ):
         mode = "teamwork"
@@ -327,24 +419,24 @@ def classify_task(
             "High blast-radius / stateful security domain where upfront SPEC audit "
             "and Gate 1 + Gate 2 adversarial challenger prevent silent fail-open bugs."
         )
-    elif (blast_radius >= 2 and scope <= 2 and parallelizability < 2) or (
-        blast_radius >= 3 and scope <= 1
+    elif parallelizability >= 2 and scope >= 2 and (
+        blast_radius <= 1 or (blast_radius == 2 and rigor == 0)
     ):
-        mode = "hybrid"
-        est_time = "5–12 min"
-        cost = "$$ (~3–6×)"
-        reason = (
-            "Security-sensitive but bounded scope: fast Single-Agent/Swarm build "
-            "followed by an isolated Adversarial Challenger probe pass gives near-Teamwork "
-            "safety at a fraction of the latency."
-        )
-    elif parallelizability >= 2 and scope >= 2:
         mode = "swarm"
         est_time = "5–10 min"
         cost = "$$ (~4–6×)"
         reason = (
             "Cleanly splits into independent parallel modules behind a shared interface "
             "contract; parallel workers + peer verifier maximize feature velocity."
+        )
+    elif blast_radius >= 2:
+        mode = "hybrid"
+        est_time = "5–12 min"
+        cost = "$$ (~3–6×)"
+        reason = (
+            "Security-sensitive task: fast Single-Agent/Swarm build followed by an "
+            "isolated Adversarial Challenger probe pass gives near-Teamwork safety "
+            "at a fraction of the latency."
         )
     else:
         mode = "single"

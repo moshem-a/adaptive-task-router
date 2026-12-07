@@ -1,6 +1,6 @@
 # Adaptive Task Router Policy
 
-When a `[Adaptive Router]` system message recommends `swarm`, `hybrid`, or `teamwork`:
+When an `[Adaptive Router]` system message appears (recommending `single`, `swarm`, `hybrid`, or `teamwork`):
 
 1. Read and follow the `adaptive-task-router` skill (`skills/adaptive-task-router/SKILL.md`).
 2. Never override an explicit user choice (`/swarm`, `/teamwork`, `/plan`, or a direct instruction like "just do it in single terminal").

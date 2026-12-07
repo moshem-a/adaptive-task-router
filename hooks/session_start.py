@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from security_utils import (  # noqa: E402
     VALID_POLICIES,
     hash_id,
+    is_subagent_session,
     load_validated_config,
     prune_stale_state,
     read_bounded_stdin_json,
@@ -24,23 +25,30 @@ from security_utils import (  # noqa: E402
 def main() -> None:
     try:
         payload = read_bounded_stdin_json()
-        conv_id = str(payload.get("conversationId") or "unknown")
+        if is_subagent_session(payload):
+            print(json.dumps({"injectSteps": []}))
+            return
         plugin_root = os.environ.get("PLUGIN_ROOT") or os.path.dirname(
             os.path.dirname(os.path.realpath(__file__))
         )
         plugin_data = os.environ.get("PLUGIN_DATA")
-        state_dir = resolve_private_state_dir(plugin_data)
+        cwd = payload.get("cwd") if isinstance(payload.get("cwd"), str) else None
 
-        if state_dir:
-            dedup_file = os.path.join(state_dir, f"start_{hash_id(conv_id, 16)}.done")
+        cfg = load_validated_config(plugin_root, plugin_data, cwd)
+        policy = cfg["policy"] if cfg.get("policy") in VALID_POLICIES else "recommend"
+        if policy == "disabled":
+            print(json.dumps({"injectSteps": []}))
+            return
+
+        conv_id = payload.get("conversationId")
+        state_dir = resolve_private_state_dir(plugin_data)
+        if state_dir and isinstance(conv_id, str) and conv_id.strip():
+            dedup_file = os.path.join(state_dir, f"start_{hash_id(conv_id.strip(), 16)}.done")
             if safe_read_private(dedup_file, max_bytes=32) is not None:
                 print(json.dumps({"injectSteps": []}))
                 return
             safe_write_private(dedup_file, "1")
             prune_stale_state(state_dir)
-
-        cfg = load_validated_config(plugin_root, plugin_data, payload.get("cwd"))
-        policy = cfg["policy"] if cfg.get("policy") in VALID_POLICIES else "recommend"
 
         msg = (
             f"[Adaptive Task Router Active] policy={policy} | "

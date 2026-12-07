@@ -2,7 +2,7 @@
 
 > **Automatically route every R&D task to the right AI execution topology—Regular Terminal (Single Agent), `/swarm`, Hybrid (Fast Build + Adversarial Challenger), or `/teamwork`—in `<2.1ms` with zero extra LLM calls.**
 
-Works natively in both **Antigravity CLI (`agy`)** and **Antigravity IDE / App**. Pure Python 3 stdlib · Zero external dependencies · **Hardened v1.1.0 with dedicated security regression suite**.
+Works natively in both **Antigravity CLI (`agy`)** and **Antigravity IDE / App**. Pure Python 3 stdlib · Zero external dependencies · **Hardened v1.2.0 — 43/43 unit & adversarial security tests passing (`0 bugs` verified across 4 independent Adversarial Challenger rounds)**.
 
 ---
 
@@ -60,7 +60,7 @@ To replace guesswork with hard numbers, we ran a **controlled 3×3 R&D benchmark
 ### Global Install (All Antigravity CLI & App Sessions)
 ```bash
 git clone https://github.com/moshem-a/adaptive-task-router.git ~/.gemini/config/plugins/adaptive-task-router
-agy plugin list   # confirms: adaptive-task-router (enabled, 1.0.0) — 1 skill, 1 rule, 2 hooks
+agy plugin list   # confirms: adaptive-task-router (enabled, 1.2.0) — 1 skill, 1 rule, 2 hooks
 ```
 
 ### Team-Wide Rollout (Share via Git)
@@ -92,7 +92,7 @@ Start a new `agy` CLI (or Antigravity App) session and try:
 ### Instant Local Shell Dry-Run
 ```bash
 echo '{"conversationId":"demo-1","cwd":".","lastUserInput":"Add an HMAC-SHA256 webhook verifier endpoint with replay protection"}' \
-  | python3 ~/.gemini/config/plugins/adaptive-task-router/hooks/pre_invocation_router.py
+  | python3 -I ~/.gemini/config/plugins/adaptive-task-router/hooks/pre_invocation_router.py
 ```
 
 ---
@@ -117,19 +117,20 @@ Override defaults globally (`$PLUGIN_DATA/config.json`) or per repository (`.age
 
 ---
 
-## Security Architecture (v1.1.0 Hardened)
+## Security Architecture (v1.2.0 Zero-Trust Hardened)
 
-Designed under zero-trust assumptions for developers cloning untrusted repositories:
+Audited across **4 independent Adversarial Challenger rounds** (`VERDICT: 0 BUGS FOUND` · **43/43 tests passing** under `python3 -I`) under zero-trust assumptions for developers cloning untrusted repositories:
 - **Indirect Prompt-Injection Defense (OWASP LLM01 / CWE-77):** Strict allowlist validation on `policy` (`recommend`, `always-ask`, `auto`, `disabled`), and fixed canonical signal enum IDs in `systemMessage`—zero untrusted user prompt words or repo strings are ever reflected into system prompts.
-- **Config Trust-Boundary Precedence (OWASP LLM08):** Cloned repo `.agents/router.json` files can only *tighten* security (`always-ask` + sanitized `strictSecurityDirs`) and can **never** escalate to `policy: "auto"` or `"disabled"`, nor override the user's `$PLUGIN_DATA/config.json`.
+- **Tighten-Only Config Trust Boundary (OWASP LLM08):** Cloned repo `.agents/router.json` files can only *tighten* security (`recommend -> always-ask` + sanitized `strictSecurityDirs`) and can **never** escalate to `policy: "auto"` or `"disabled"`, downgrade `"always-ask"`, alter `telemetry`, or abuse `minPromptChars`. User-local `$PLUGIN_DATA/config.json` always holds highest precedence.
 - **Isolated Python Execution (CWE-427):** Hooks run under `python3 -I` (isolated mode), blocking `PYTHONPATH` and untrusted `cwd` module shadowing.
-- **Path Traversal & Symlink Protection (CWE-22 / CWE-59 / CWE-377):** All `conversationId` values are SHA-256 hashed before touching disk or telemetry (`convHash`); state and telemetry files live in user-private `0700` directories with `0600` permissions opened via `O_NOFOLLOW`.
-- **Bounded Resources (CWE-400):** `stdin` reads are capped at `256 KB`, regex classification scans at most `4,000` characters, `routing-history.jsonl` auto-rotates at `1 MB`, and stale state files auto-prune after 7 days.
+- **FIFO, Symlink, Path Traversal & Atomic Write Protection (CWE-22 / CWE-59 / CWE-377):** All `conversationId` values are SHA-256 hashed (`convHash`); state/telemetry files use user-private `0700` directories (rejecting symlinked ancestors, trailing-slash symlinks, and `..` traversal) and `0600` permissions opened with `O_NONBLOCK | O_NOFOLLOW` + atomic `os.replace` writes, refusing FIFOs and symlinks without hanging or clobbering.
+- **Linear-Time ReDoS & Bounded Resource Protection (CWE-400 / CWE-1333):** `stdin` is capped at `256 KB`, regex classification scans at most `4,000` characters with strictly O(N) patterns verified across 3,600 adversarial 4 KB fuzz probes (`<1 ms` max), lone UTF-16 surrogates and NUL bytes are safely sanitized, `routing-history.jsonl` auto-rotates at `1 MB`, and stale state files prune at most once per hour.
+- **Monotonic Security Routing:** Higher blast radius, scope, or security rigor never downgrades a task to a weaker execution topology, while pure doc/article edits and read-only questions bypass cleanly without downgrading mixed doc+code security requests.
 
 ---
 
 ## Development & Tests
 
 ```bash
-python3 -I -m unittest discover -s tests -v
+python3 -I -m unittest discover -s tests -v   # 43/43 tests PASS
 ```

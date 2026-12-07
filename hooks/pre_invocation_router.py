@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """PreInvocation hook for Adaptive Task Router (zero-trust hardened).
 
-Classifies new user engineering prompts in <5ms, deduplicates per
-(conversationId, promptHash) using private 0700/0600 O_NOFOLLOW state files,
-enforces trust-boundary config precedence, and emits only canonical signal IDs.
+Classifies new user engineering prompts in <5ms, strictly validates input types,
+avoids disk writes on skipped turns, deduplicates per (conversationId, promptHash)
+atomically using private 0700/0600 O_NOFOLLOW O_NONBLOCK state files, and emits
+only canonical signal IDs.
 """
 
 from __future__ import annotations
@@ -12,7 +13,6 @@ import json
 import os
 import sys
 import time
-from typing import Any
 
 # Explicitly add resolved sibling hooks dir (compatible with python3 -I isolated mode)
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
@@ -21,6 +21,7 @@ from security_utils import (  # noqa: E402
     VALID_POLICIES,
     append_rotated_jsonl,
     hash_id,
+    is_subagent_session,
     load_validated_config,
     prune_stale_state,
     read_bounded_stdin_json,
@@ -31,7 +32,7 @@ from security_utils import (  # noqa: E402
 
 
 def _already_classified(conv_id: str, prompt_hash: str, state_dir: str | None) -> bool:
-    if not state_dir:
+    if not state_dir or not conv_id:
         return False
     state_file = os.path.join(state_dir, f"conv_{hash_id(conv_id, 16)}.json")
     raw_prev = safe_read_private(state_file, max_bytes=4096)
@@ -49,52 +50,60 @@ def _already_classified(conv_id: str, prompt_hash: str, state_dir: str | None) -
     return False
 
 
-def _is_subagent_session(payload: dict[str, Any]) -> bool:
-    cwd = str(payload.get("cwd") or "")
-    transcript = str(payload.get("transcriptPath") or "")
-    return "/scratch/teamwork/" in cwd or "/scratch/teamwork/" in transcript
-
-
 def main() -> None:
     t0 = time.perf_counter()
     try:
         payload = read_bounded_stdin_json()
-        if not payload or _is_subagent_session(payload):
+        if not payload or is_subagent_session(payload):
             print(json.dumps({"injectSteps": []}))
             return
 
-        prompt = str(payload.get("lastUserInput") or "").strip()
+        raw_prompt = payload.get("lastUserInput")
+        if not isinstance(raw_prompt, str):
+            print(json.dumps({"injectSteps": []}))
+            return
+        prompt = raw_prompt.strip(" \t\r\n\v\f\ufeff\u200b\u200c\u200d\u2060\u00a0")
         if not prompt:
             print(json.dumps({"injectSteps": []}))
             return
 
-        conv_id = str(payload.get("conversationId") or "unknown")
         plugin_root = os.environ.get("PLUGIN_ROOT") or os.path.dirname(
             os.path.dirname(os.path.realpath(__file__))
         )
         plugin_data = os.environ.get("PLUGIN_DATA")
-        state_dir = resolve_private_state_dir(plugin_data)
-
-        prompt_hash = hash_id(prompt, 64)
-        if _already_classified(conv_id, prompt_hash, state_dir):
-            print(json.dumps({"injectSteps": []}))
-            return
-
         cwd = payload.get("cwd") if isinstance(payload.get("cwd"), str) else None
+
         cfg = load_validated_config(plugin_root, plugin_data, cwd)
         ws_signals = gather_workspace_signals(cwd, cfg.get("strictSecurityDirs"))
         decision = classify_task(prompt, ws_signals, cfg)
+
+        # Zero disk I/O for trivial, disabled, read-only, or explicit slash-command turns
+        if decision.skip:
+            print(json.dumps({"injectSteps": []}))
+            return
+
+        raw_conv = payload.get("conversationId")
+        conv_id = raw_conv.strip() if isinstance(raw_conv, str) else ""
+        state_dir = resolve_private_state_dir(plugin_data)
+
+        if conv_id:
+            # Hash full prompt (bounded by MAX_STDIN_BYTES) so any edit re-evaluates cleanly
+            prompt_hash = hash_id(prompt, 64)
+            if _already_classified(conv_id, prompt_hash, state_dir):
+                print(json.dumps({"injectSteps": []}))
+                return
+
         elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
 
         if state_dir:
             prune_stale_state(state_dir)
-            if cfg.get("telemetry", True) and not decision.skip:
+            if cfg.get("telemetry", True):
                 append_rotated_jsonl(
                     state_dir,
                     "routing-history.jsonl",
                     {
                         "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                        "convHash": hash_id(conv_id, 12),
+                        "convHash": hash_id(conv_id, 12) if conv_id else "anon",
                         "mode": decision.mode,
                         "scores": decision.scores,
                         "signals": decision.matched_signals,
@@ -104,7 +113,7 @@ def main() -> None:
                 )
 
         policy = cfg["policy"] if cfg.get("policy") in VALID_POLICIES else "recommend"
-        if decision.skip or (decision.mode == "single" and policy != "always-ask"):
+        if decision.mode == "single" and policy != "always-ask":
             print(json.dumps({"injectSteps": []}))
             return
 

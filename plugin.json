@@ -2,7 +2,7 @@
   "name": "adaptive-task-router",
   "displayName": "Adaptive Task Router",
   "description": "Automatically classifies incoming R&D tasks by scope, parallelizability, and blast radius—recommending and orchestrating the optimal execution topology across Regular Terminal (Single Agent), /swarm, Hybrid (Fast Build + Adversarial Challenger), and /teamwork.",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": {
     "name": "Moshe Mazuz",
     "url": "https://github.com/moshem-a"
