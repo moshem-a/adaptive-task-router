@@ -694,8 +694,8 @@
 
     <div class="gh-banner">
       <div>
-        <strong style="color:#ffffff;font-size:1.05rem;">Open-Source Antigravity Plugin · <code>moshem-a/adaptive-task-router</code></strong>
-        <p>Works across both Antigravity CLI (<code>agy</code>) and Antigravity IDE / App · Pure Python 3 stdlib · 15/15 tests passing in 0.277s.</p>
+        <strong style="color:#ffffff;font-size:1.05rem;">Open-Source Antigravity Plugin · <code>moshem-a/adaptive-task-router</code> (v1.2.0)</strong>
+        <p>Works across both Antigravity CLI (<code>agy</code>) and Antigravity IDE / App · Pure Python 3 stdlib · Zero-trust hardened · 43/43 unit &amp; adversarial security tests passing (0 bugs after 4 Challenger rounds).</p>
       </div>
       <a class="gh-btn" href="https://github.com/moshem-a/adaptive-task-router" target="_blank" rel="noopener noreferrer">View on GitHub &rarr;</a>
     </div>
@@ -754,24 +754,25 @@
 
     <h3>Install &amp; Roll Out to Your R&amp;D Team in 30 Seconds</h3>
     <p>
-      Verified with <strong>15/15 unit, contract, deduplication, and latency tests passing in 0.277s</strong> and live-discovered by Antigravity CLI (<code>agy plugin list</code> &rarr; <code>adaptive-task-router (enabled, 1.0.0) — 1 skill, 1 rule, 2 hooks</code>). Pure Python 3 stdlib—no <code>pip install</code> required:
+      Verified with <strong>43/43 unit, contract, deduplication, ReDoS, and zero-trust security tests passing</strong> under <code>python3 -I</code> (0 bugs across 4 independent Adversarial Challenger rounds) and live-discovered by Antigravity CLI (<code>agy plugin list</code> &rarr; <code>adaptive-task-router (enabled, 1.2.0) — 1 skill, 1 rule, 2 hooks</code>). Pure Python 3 stdlib—no <code>pip install</code> required:
     </p>
     <pre><code># 1. Global install for Antigravity CLI &amp; App
 git clone https://github.com/moshem-a/adaptive-task-router.git ~/.gemini/config/plugins/adaptive-task-router
-agy plugin list   # confirms: adaptive-task-router (enabled, 1.0.0)
+agy plugin list   # confirms: adaptive-task-router (enabled, 1.2.0)
 
 # 2. Or commit into any R&amp;D repo for automatic team-wide rollout on git pull:
 git clone https://github.com/moshem-a/adaptive-task-router.git .agents/plugins/adaptive-task-router
 
-# 3. Test any prompt locally from your shell in &lt;50ms:
+# 3. Test any prompt locally from your shell in &lt;50ms (isolated mode):
 echo '{"conversationId":"demo-1","cwd":".","lastUserInput":"Add an HMAC-SHA256 webhook verifier endpoint with replay protection"}' \
-  | python3 ~/.gemini/config/plugins/adaptive-task-router/hooks/pre_invocation_router.py
+  | python3 -I ~/.gemini/config/plugins/adaptive-task-router/hooks/pre_invocation_router.py
 
-# 4. Customize team policy in .agents/router.json:
-#    "recommend" (default) | "always-ask" (great for live R&amp;D demos) | "auto" | "disabled"</code></pre>
+# 4. Customize policy:
+#    - Repo .agents/router.json (tighten-only): "recommend" | "always-ask"
+#    - User $PLUGIN_DATA/config.json (full):    "recommend" | "always-ask" | "auto" | "disabled"</code></pre>
 
     <footer>
-      9 independent zero-dependency Node.js v24 ESM builds · 16 live adversarial probes · Native <code>adaptive-task-router</code> Antigravity plugin (15/15 tests PASS) · Active timings strictly exclude network outage windows.
+      9 independent zero-dependency Node.js v24 ESM builds · 16 live adversarial probes · Native <code>adaptive-task-router</code> v1.2.0 Antigravity plugin (43/43 tests PASS · 0-bug adversarial verified) · Active timings strictly exclude network outage windows.
     </footer>
   </main>
 </body>
