@@ -4,6 +4,8 @@
 
 Works natively in both **Antigravity CLI (`agy`)** and **Antigravity IDE / App**. Pure Python 3 stdlib · Zero external dependencies · **Hardened v1.2.0 — 43/43 unit & adversarial security tests passing (`0 bugs` verified across 4 independent Adversarial Challenger rounds)**.
 
+**[Launch Interactive Playground (Live Classifier + 16-Probe Lab) →](https://moshem-a.github.io/adaptive-task-router/playground.html)** · **[Full 3×3 R&D Benchmark Report →](https://moshem-a.github.io/adaptive-task-router/)**
+
 ---
 
 ## Why We Built This
@@ -18,7 +20,7 @@ To replace guesswork with hard numbers, we ran a **controlled 3×3 R&D benchmark
 
 ## How the 4 Execution Topologies Work
 
-![How Single Agent, /swarm, Hybrid, and /teamwork work under the hood](docs/images/diagram-topologies.png)
+![How Single Agent, /swarm, Hybrid, and /teamwork work under the hood](docs/images/diagram-topologies.gif)
 
 | Topology | Active Time | Relative Cost | Adversarial Probes | Best For |
 | :--- | :--- | :--- | :--- | :--- |
@@ -31,7 +33,7 @@ To replace guesswork with hard numbers, we ran a **controlled 3×3 R&D benchmark
 
 ## Empirical 3×3 Benchmark Summary
 
-![Speed vs. Adversarial Security Efficiency Frontier and 3x3 Per-Case Breakdown](docs/images/chart-benchmark-overview.png)
+![Speed vs. Adversarial Security Efficiency Frontier and 3x3 Per-Case Breakdown](docs/images/chart-benchmark-overview.gif)
 
 | R&D Use Case | Regular Terminal | `/swarm` | `/teamwork` | Winner |
 | :--- | :--- | :--- | :--- | :--- |
@@ -45,7 +47,7 @@ To replace guesswork with hard numbers, we ran a **controlled 3×3 R&D benchmark
 
 ## Plugin in Action
 
-![Live walkthrough of adaptive-task-router plugin](docs/images/plugin-demo-walkthrough.png)
+![Live walkthrough of adaptive-task-router plugin](docs/images/plugin-demo-walkthrough.gif)
 
 ### How It Works Under the Hood
 1. **`PreInvocation` Hook (`hooks/pre_invocation_router.py`, `<2.1ms` classifier):** Deterministic Python stdlib 4-axis scorer (`scope`, `parallelizability`, `blast_radius`, `rigor`) inspects the prompt + top-level repo signals (e.g., `src/authz/`, `billing/`), deduplicates via SHA-256 per prompt so tool loops never re-fire, and silently skips trivial Q&A or explicit slash commands (`/swarm`, `/teamwork`, `/plan`).
