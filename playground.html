@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none';" />
+  <title>Adaptive Task Router — Interactive Playground &amp; 3×3 Benchmark Lab</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%2314b8a6'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="playground.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <div>
+          <div class="brand-title">adaptive-task-router <span class="ver-pill">v1.2.0</span></div>
+          <div class="brand-sub">Interactive &lt;2.1ms Classifier · 3×3 Adversarial Probe Lab · Topology Explorer</div>
+        </div>
+      </div>
+      <nav class="top-links" aria-label="External links">
+        <a href="index.html" class="nav-btn">Full 3×3 Benchmark</a>
+        <a href="https://github.com/moshem-a/adaptive-task-router" target="_blank" rel="noopener noreferrer" class="nav-btn nav-btn-primary">GitHub Repo →</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap main-pad">
+    <div class="tablist" role="tablist" aria-label="Playground sections">
+      <button id="tab-router" class="tab-btn active" role="tab" aria-selected="true" aria-controls="panel-router" type="button">
+        1. Live Task Router Simulator
+      </button>
+      <button id="tab-probes" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-probes" tabindex="-1" type="button">
+        2. 3×3 Adversarial Probe Lab (16 Probes)
+      </button>
+      <button id="tab-topologies" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-topologies" tabindex="-1" type="button">
+        3. Interactive Topology Explorer &amp; FinOps
+      </button>
+    </div>
+
+    <!-- ==================== TAB 1: LIVE TASK ROUTER ==================== -->
+    <section id="panel-router" class="tab-panel" role="tabpanel" aria-labelledby="tab-router">
+      <div class="router-grid">
+        <div class="card">
+          <div class="card-head">
+            <h2>Type Any Engineering Prompt</h2>
+            <span id="live-ms" class="mono-pill">0.12 ms · 0 LLM calls</span>
+          </div>
+          <p class="muted-sm">Runs the exact 4-axis deterministic classifier from <code>hooks/classifier.py</code> locally in your browser.</p>
+
+          <label for="prompt-input" class="sr-only">Engineering prompt</label>
+          <textarea id="prompt-input" class="prompt-input" rows="3" maxlength="4000" spellcheck="false">Add an HMAC-SHA256 webhook verifier endpoint with replay protection</textarea>
+
+          <div class="preset-label">Try real benchmark prompts:</div>
+          <div id="preset-chips" class="chip-row"></div>
+
+          <div class="controls-split">
+            <div>
+              <div class="preset-label">Simulated Repo Workspace Signals:</div>
+              <div id="ws-toggles" class="toggle-row"></div>
+            </div>
+            <div>
+              <div class="preset-label">Router Policy:</div>
+              <div id="policy-pills" class="toggle-row"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card decision-card" id="decision-card">
+          <div class="decision-top">
+            <div>
+              <div class="decision-kicker">RECOMMENDED TOPOLOGY</div>
+              <div id="decision-mode" class="decision-mode">Hybrid: Fast Build + Challenger</div>
+            </div>
+            <div class="decision-meta">
+              <div id="decision-time" class="meta-big">5–12 min</div>
+              <div id="decision-cost" class="meta-sub">$$ (~3–6×)</div>
+            </div>
+          </div>
+
+          <p id="decision-reason" class="decision-reason"></p>
+
+          <div id="axis-gauges" class="axis-grid"></div>
+
+          <div class="sub-head">Canonical Signal IDs Emitted (OWASP LLM01 — zero raw user text reflected)</div>
+          <div id="signal-pills" class="sig-list"></div>
+
+          <div class="sub-head">Interactive Confirmation UX (<code>ask_question</code> preview — click to log telemetry)</div>
+          <div id="confirm-list" class="confirm-list"></div>
+        </div>
+      </div>
+
+      <div class="card pipeline-card">
+        <div class="card-head">
+          <h3>Active Execution Pipeline Preview</h3>
+          <span id="pipeline-caption" class="muted-sm"></span>
+        </div>
+        <div id="pipeline-visual" class="pipeline-visual"></div>
+      </div>
+
+      <div class="card jsonl-panel">
+        <div class="card-head">
+          <h3>Live FinOps Telemetry (<code>routing-history.jsonl</code>)</h3>
+          <button id="clear-log-btn" class="mini-btn" type="button">Clear Log</button>
+        </div>
+        <div id="jsonl-log" class="jsonl-log" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: 3x3 PROBE LAB ==================== -->
+    <section id="panel-probes" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-probes">
+      <div class="probes-top">
+        <div class="card">
+          <div class="card-head">
+            <h2>Speed vs. Adversarial Security Frontier</h2>
+            <span class="mono-pill">9 Builds · 16 Probes</span>
+          </div>
+          <p class="muted-sm">Click any mode node to inspect its empirical benchmark profile across all 3 R&amp;D workloads.</p>
+          <svg id="interactive-frontier" class="frontier-svg" viewBox="0 0 540 310" role="img" aria-label="Efficiency frontier scatter plot"></svg>
+          <div id="frontier-detail" class="frontier-detail"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Live Probe Payload &amp; Failure Inspector</h2>
+            <span id="probe-badge" class="mono-pill">Click any probe below</span>
+          </div>
+          <div id="probe-inspector" class="inspector-box"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>All 16 Independent Adversarial Probes (Click any row to inspect)</h3>
+          <div id="probe-filters" class="chip-row"></div>
+        </div>
+        <div id="probe-list" class="probe-list"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: TOPOLOGY EXPLORER ==================== -->
+    <section id="panel-topologies" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-topologies">
+      <div class="card">
+        <div class="card-head">
+          <h2>Interactive Topology Step-Through</h2>
+          <span class="muted-sm">Select a mode and click any stage to see its exact role &amp; guardrails</span>
+        </div>
+        <div id="topo-selector" class="topo-selector"></div>
+        <div id="topo-stages" class="topo-stages"></div>
+        <div id="stage-detail" class="stage-detail"></div>
+      </div>
+
+      <div class="card finops-card">
+        <div class="card-head">
+          <h2>Weekly R&amp;D FinOps &amp; Velocity Estimator</h2>
+          <span class="mono-pill">Empirical 3×3 Cost Multipliers</span>
+        </div>
+        <p class="muted-sm">See how adaptive routing compares to running every ticket in <code>/teamwork</code> (cost waste) or every ticket in Single Agent (missed security defects).</p>
+        <div class="sliders-grid">
+          <label class="slider-box">
+            <span class="slider-head"><span>Quick Scripts &amp; Fixes (&lt;500 LOC)</span><strong id="val-simple">12 / wk</strong></span>
+            <input id="sl-simple" type="range" min="0" max="40" value="12" />
+          </label>
+          <label class="slider-box">
+            <span class="slider-head"><span>Multi-Module Features (2–6 files)</span><strong id="val-multi">5 / wk</strong></span>
+            <input id="sl-multi" type="range" min="0" max="20" value="5" />
+          </label>
+          <label class="slider-box">
+            <span class="slider-head"><span>Security Endpoints (Webhooks, JWT)</span><strong id="val-sec">3 / wk</strong></span>
+            <input id="sl-sec" type="range" min="0" max="15" value="3" />
+          </label>
+          <label class="slider-box">
+            <span class="slider-head"><span>Core Authz / Billing / Parser Engines</span><strong id="val-core">1 / wk</strong></span>
+            <input id="sl-core" type="range" min="0" max="10" value="1" />
+          </label>
+        </div>
+        <div id="finops-results" class="finops-results"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap foot">
+    <span>Open-source Antigravity Plugin (MIT) · Pure Python 3 stdlib · 43/43 zero-trust security tests passing · </span>
+    <a href="https://github.com/moshem-a/adaptive-task-router" target="_blank" rel="noopener noreferrer">github.com/moshem-a/adaptive-task-router</a>
+  </footer>
+
+  <script src="playground.js"></script>
+</body>
+</html>

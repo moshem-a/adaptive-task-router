@@ -353,6 +353,10 @@
       <p class="subtitle">
         We ran <strong>all 3 execution modes on all 3 real-world R&amp;D engineering workloads</strong> (9 complete zero-dependency builds) on the same high-reasoning model—then pitted every build against identical adversarial security, DoS, and edge-case probes.
       </p>
+      <div style="display:flex;flex-wrap:wrap;gap:12px;margin:-14px 0 28px;">
+        <a class="gh-btn" href="playground.html" style="background:#38bdf8;color:#0b1120;">Launch Interactive Playground (Live Classifier + 16-Probe Lab) &rarr;</a>
+        <a class="gh-btn" href="https://github.com/moshem-a/adaptive-task-router" target="_blank" rel="noopener noreferrer">View Plugin on GitHub (v1.2.0) &rarr;</a>
+      </div>
       <div class="hero-stats">
         <div class="hero-stat s-single">
           <div class="label">Regular Terminal (Single Agent)</div>
@@ -408,8 +412,8 @@
     </div>
 
     <figure class="full-fig">
-      <img src="images/diagram-topologies.png" alt="How Single Agent, /swarm, Hybrid, and /teamwork work under the hood" />
-      <figcaption><strong>Architecture Under the Hood:</strong> How Regular Terminal, <code>/swarm</code>, the new <code>adaptive-task-router</code> Hybrid tier, and <code>/teamwork</code> differ in coordination structure, latency, cost, and verification depth.</figcaption>
+      <img src="images/diagram-topologies.gif" alt="Animated architecture showing how Single Agent, /swarm, Hybrid, and /teamwork work under the hood" />
+      <figcaption><strong>Animated Architecture Under the Hood:</strong> Watch prompts flow through Regular Terminal, <code>/swarm</code> parallel workers, the new <code>adaptive-task-router</code> Hybrid Challenger gate, and <code>/teamwork</code>. <a href="playground.html" style="color:#7dd3fc;">Explore interactively &rarr;</a></figcaption>
     </figure>
 
     <h2>2. Master 3×3 Summary &amp; Visual Efficiency Frontier</h2>
@@ -418,8 +422,8 @@
     </p>
 
     <figure class="full-fig">
-      <img src="images/chart-benchmark-overview.png" alt="3x3 Benchmark Visualization: Speed vs. Adversarial Security Efficiency Frontier and Per-Case Breakdown" />
-      <figcaption><strong>Visual Summary (3×3 Matrix):</strong> Left — log-scale Active Execution Time vs. Adversarial Security Score, highlighting the Hybrid sweet spot between <code>/swarm</code> and <code>/teamwork</code>. Right — per-use-case probe scores, test counts, and build times.</figcaption>
+      <img src="images/chart-benchmark-overview.gif" alt="Animated 3x3 Benchmark Visualization: Speed vs. Adversarial Security Efficiency Frontier and Per-Case Breakdown" />
+      <figcaption><strong>Animated 3×3 Matrix:</strong> Left — log-scale Active Execution Time vs. Adversarial Security Score, highlighting the Hybrid sweet spot. Right — per-case probe scores and live Case 2 DoS &amp; Case 3 <code>Feb 31</code> findings. <a href="playground.html" style="color:#7dd3fc;">Inspect all 16 probes interactively &rarr;</a></figcaption>
     </figure>
 
     <div class="table-wrap">
@@ -697,7 +701,10 @@
         <strong style="color:#ffffff;font-size:1.05rem;">Open-Source Antigravity Plugin · <code>moshem-a/adaptive-task-router</code> (v1.2.0)</strong>
         <p>Works across both Antigravity CLI (<code>agy</code>) and Antigravity IDE / App · Pure Python 3 stdlib · Zero-trust hardened · 43/43 unit &amp; adversarial security tests passing (0 bugs after 4 Challenger rounds).</p>
       </div>
-      <a class="gh-btn" href="https://github.com/moshem-a/adaptive-task-router" target="_blank" rel="noopener noreferrer">View on GitHub &rarr;</a>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;">
+        <a class="gh-btn" href="playground.html" style="background:#38bdf8;color:#0b1120;">Launch Interactive Playground &rarr;</a>
+        <a class="gh-btn" href="https://github.com/moshem-a/adaptive-task-router" target="_blank" rel="noopener noreferrer">View on GitHub &rarr;</a>
+      </div>
     </div>
 
     <p>
@@ -732,8 +739,8 @@
 
     <h3>How It Works Live: Screenshots &amp; Real Classification Output</h3>
     <figure class="full-fig">
-      <img src="images/plugin-demo-walkthrough.png" alt="Live walkthrough of adaptive-task-router plugin showing agy plugin list, 2ms classification across 4 modes, interactive confirmation UI, and JSONL telemetry" />
-      <figcaption><strong>Plugin in Action:</strong> Real captured output from <code>agy plugin list</code>, live <code>&lt;2.1ms</code> 4-axis classification across all 4 modes, the interactive <code>ask_question</code> confirmation card (keeping the developer in control), and local <code>routing-history.jsonl</code> telemetry for R&amp;D FinOps.</figcaption>
+      <img src="images/plugin-demo-walkthrough.gif" alt="Animated walkthrough of adaptive-task-router v1.2.0 showing agy plugin list, 2ms classification across 4 modes, interactive confirmation UI, and JSONL telemetry" />
+      <figcaption><strong>Plugin in Action (Animated v1.2.0):</strong> Live <code>&lt;2.1ms</code> 4-axis classification across all 4 modes, interactive <code>ask_question</code> confirmation card, and local <code>routing-history.jsonl</code> telemetry. <a href="playground.html" style="color:#7dd3fc;">Try typing your own prompt live &rarr;</a></figcaption>
     </figure>
 
     <h3>Try It Yourself: 4 Copy-Paste Examples</h3>
